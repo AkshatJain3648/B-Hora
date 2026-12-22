@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hora</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#10162b">
+<style>body{margin:auto;max-width:700px;padding:12px;background:#10162b;color:#e9ecfa;font:16px system-ui}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:3px 0 9px;border-radius:6px;border:1px solid #8b9be0;background:#19213d;color:inherit;color-scheme:dark}
+svg{width:100%;margin-top:8px}path{fill:none;stroke:#8b9be0}text{fill:#e9ecfa;font-size:10px;text-anchor:middle}</style>
+<h2>Hora (test version)</h2>
+<form id="f">Date<input type="date" name="date" required>Time<input type="time" name="time" step="1" required>
+Latitude (north +)<input name="lat" type="number" step="any" value="28.9845" required>
+Longitude (east +)<input name="lon" type="number" step="any" value="77.7064" required>
+Time zone (hours)<input name="tz" type="number" step="any" value="5.5" required>
+<button>Show charts</button></form><p id="m"></p><div id="c"></div>
+<p><small>Untested against JHora. True Pushya ayanamsa. Powered by PyJHora (AGPL-3.0). <span id="src"></span></small></p>
+<script>
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
+const H=[[150,70],[75,32],[34,75],[75,150],[34,225],[75,262],[150,222],[225,262],[266,225],[225,150],[266,75],[225,32]];
+function svg(rows){const asc=rows[0].sign,h=H.map(()=>[]);
+rows.forEach(r=>h[(r.sign-asc+12)%12].push(r.body+" "+Math.floor(r.deg)+"°"));
+let s='<svg viewBox="0 0 300 300"><path d="M2 2H298V298H2ZM2 2L298 298M298 2L2 298M150 2L298 150L150 298L2 150Z"/>';
+h.forEach((l,i)=>{const[x,y]=H[i],top=y-l.length*5;s+=`<text x="${x}" y="${top}" opacity=".5">${(asc+i)%12+1}</text>`;l.forEach((t,j)=>s+=`<text x="${x}" y="${top+11*(j+1)}">${t}</text>`)});return s+"</svg>"}
+f.onsubmit=async e=>{e.preventDefault();m.textContent="Calculating… the server may take a minute to wake up.";c.innerHTML="";
+try{const d=await(await fetch("/chart?"+new URLSearchParams(new FormData(f)))).json();if(d.error)throw Error(d.error);
+m.textContent="";c.innerHTML=Object.entries(d).map(([k,v])=>`<h3>${k}</h3>`+svg(v)).join("")}catch(x){m.textContent="Error: "+x.message}};
+</script>

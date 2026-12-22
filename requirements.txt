@@ -1,0 +1,4 @@
+PyJHora==5.0.8.5
+pyswisseph==2.10.3.2
+flask
+gunicorn
