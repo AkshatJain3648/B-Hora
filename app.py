@@ -66,6 +66,7 @@ def chart():
         resp.headers["X-TZ"] = str(round(tz, 4))
         return resp
     except Exception as e:
-        where = " < ".join("%s:%d %s" % (f.filename.split("/")[-1], f.lineno, f.name)
-                           for f in reversed(traceback.extract_tb(e.__traceback__)[-5:]))
-        return jsonify(error="%s | input: %s | at: %s" % (e, dict(request.args), where)), 400
+            import traceback
+            steps = traceback.extract_tb(e.__traceback__)[-5:]
+            where = " < ".join("%s:%d %s" % (f.filename.split("/")[-1], f.lineno, f.name) for f in reversed(steps))
+            return jsonify(error="%s | input: %s | at: %s" % (e, dict(request.args), where)), 400
