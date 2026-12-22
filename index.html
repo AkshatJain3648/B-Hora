@@ -5,9 +5,12 @@ input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:3
 svg{width:100%;margin-top:8px}path{fill:none;stroke:#8b9be0}text{fill:#e9ecfa;font-size:10px;text-anchor:middle}</style>
 <h2>Hora (test version)</h2>
 <form id="f">Date<input type="date" name="date" required>Time<input type="time" name="time" step="1" required>
-Latitude (north +)<input name="lat" type="number" step="any" value="28.9845" required>
-Longitude (east +)<input name="lon" type="number" step="any" value="77.7064" required>
-Time zone (hours)<input name="tz" type="number" step="any" value="5.5" required>
+Birth place<input id="q" placeholder="Type a city, e.g. Meerut" autocomplete="off">
+<div id="list"></div><input type="hidden" name="zone" id="zone">
+<details id="adv"><summary>Enter coordinates manually</summary>
+Latitude (north +)<input id="lat" name="lat" type="number" step="any">
+Longitude (east +)<input id="lon" name="lon" type="number" step="any">
+Time zone (hours)<input id="tz" name="tz" type="number" step="any"></details>
 <button>Show charts</button></form><p id="m"></p><div id="c"></div>
 <p><small>Untested against JHora. True Pushya ayanamsa. Powered by PyJHora (AGPL-3.0). <span id="src"></span></small></p>
 <script>
@@ -17,7 +20,20 @@ function svg(rows){const asc=rows[0].sign,h=H.map(()=>[]);
 rows.forEach(r=>h[(r.sign-asc+12)%12].push(r.body+" "+Math.floor(r.deg)+"°"));
 let s='<svg viewBox="0 0 300 300"><path d="M2 2H298V298H2ZM2 2L298 298M298 2L2 298M150 2L298 150L150 298L2 150Z"/>';
 h.forEach((l,i)=>{const[x,y]=H[i],top=y-l.length*5;s+=`<text x="${x}" y="${top}" opacity=".5">${(asc+i)%12+1}</text>`;l.forEach((t,j)=>s+=`<text x="${x}" y="${top+11*(j+1)}">${t}</text>`)});return s+"</svg>"}
-f.onsubmit=async e=>{e.preventDefault();m.textContent="Calculating… the server may take a minute to wake up.";c.innerHTML="";
-try{const d=await(await fetch("/chart?"+new URLSearchParams(new FormData(f)))).json();if(d.error)throw Error(d.error);
-m.textContent="";c.innerHTML=Object.entries(d).map(([k,v])=>`<h3>${k}</h3>`+svg(v)).join("")}catch(x){m.textContent="Error: "+x.message}};
+let timer;
+q.oninput=()=>{clearTimeout(timer);zone.value=lat.value=lon.value=tz.value="";list.innerHTML="";
+if(q.value.trim().length<3)return;
+timer=setTimeout(async()=>{const typed=q.value;try{
+const d=await(await fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&name="+encodeURIComponent(typed.trim()))).json();
+if(typed!==q.value)return;list.innerHTML="";
+if(!d.results){list.textContent="No place found. Try a nearby city.";return}
+d.results.forEach(p=>{const b=document.createElement("button");b.type="button";
+b.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(", ");
+b.onclick=()=>{q.value=b.textContent;lat.value=p.latitude;lon.value=p.longitude;zone.value=p.timezone;tz.value="";list.innerHTML=""};list.append(b)})}
+catch(x){list.textContent="Place search failed. Enter coordinates manually."}},400)};
+[lat,lon,tz].forEach(i=>i.oninput=()=>zone.value="");
+f.onsubmit=async e=>{e.preventDefault();
+if(!lat.value||!lon.value||(!zone.value&&!tz.value)){m.textContent="Pick a place from the list, or fill all manual fields.";return}m.textContent="Calculating… the server may take a minute to wake up.";c.innerHTML="";
+try{const res=await fetch("/chart?"+new URLSearchParams(new FormData(f)));const d=await res.json();if(d.error)throw Error(d.error);
+m.textContent="Time zone used: UTC offset "+res.headers.get("X-TZ")+" hours";c.innerHTML=Object.entries(d).map(([k,v])=>`<h3>${k}</h3>`+svg(v)).join("")}catch(x){m.textContent="Error: "+x.message}};
 </script>
