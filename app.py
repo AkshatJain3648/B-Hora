@@ -5,8 +5,9 @@ from zoneinfo import ZoneInfo
 import jhora
 from flask import Flask, request, jsonify, send_from_directory, Response
 from jhora import utils
+import extra
 from jhora.panchanga import drik
-from jhora.horoscope.chart import charts
+from jhora.horoscope.chart import charts, ashtakavarga
 
 def fetch_planet_files():
     folder = os.path.join(os.path.dirname(jhora.__file__), "data", "ephe")
@@ -46,6 +47,41 @@ def panchanga(sun, moon, birth, place, jd):
             "Yoga": YOGA[int(((sun + moon) % 360) // (360 / 27))], "Karana": karana,
             "Sunrise": str(rise[1]), "Sunset": str(sset[1])}
 
+YOGINI = ["Mangala", "Pingala", "Dhanya", "Bhramari", "Bhadrika", "Ulka", "Siddha", "Sankata"]
+
+def yogini(moon, birth):
+    n, _, done = nakshatra(moon)
+    first = (n + 3) % 8
+    start = birth - timedelta(days=done * (first + 1) * YEAR)
+    out = []
+    for i in range(24):  # three 36-year cycles
+        k = (first + i) % 8
+        end = start + timedelta(days=(k + 1) * YEAR)
+        if end > birth:
+            out.append([YOGINI[k], max(start, birth).strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")])
+        start = end
+    return out
+
+def arudhas(rows):
+    sign = {r["body"]: r["sign"] for r in rows}
+    lords = ["Ma", "Ve", "Me", "Mo", "Su", "Me", "Ve", "Ma", "Ju", "Sa", "Sa", "Ju"]
+    out = []
+    for i in range(12):
+        house = (sign["As"] + i) % 12
+        lord = sign[lords[house]]
+        a = (2 * lord - house) % 12
+        if (a - house) % 12 in (0, 6):
+            a = (a + 9) % 12
+        out.append(a)
+    return out
+
+def ashtaka(rows):
+    houses = [[] for _ in range(12)]
+    for r in rows:
+        houses[r["sign"]].append("L" if r["body"] == "As" else str(NAMES.index(r["body"])))
+    bav, sav, _ = ashtakavarga.get_ashtaka_varga(["/".join(h) for h in houses])
+    return {"bav": [[int(v) for v in row] for row in bav], "sav": [int(v) for v in sav]}
+
 def vimshottari(moon, birth):
     n, _, done = nakshatra(moon)
     start = birth - timedelta(days=done * DASHA[n % 9][1] * YEAR)
@@ -58,7 +94,14 @@ def vimshottari(moon, birth):
             l2, y2 = DASHA[(k + j) % 9]
             end = sub + timedelta(days=years * y2 / 120 * YEAR)
             if end > birth:
-                parts.append({"lord": l2, "start": max(sub, birth).strftime("%Y-%m-%d"), "end": end.strftime("%Y-%m-%d")})
+                p, third = sub, []
+                for x in range(9):
+                    l3, y3 = DASHA[(k + j + x) % 9]
+                    stop = p + timedelta(days=years * y2 * y3 / 14400 * YEAR)
+                    if stop > birth:
+                        third.append({"lord": l3, "start": max(p, birth).strftime("%Y-%m-%d"), "end": stop.strftime("%Y-%m-%d")})
+                    p = stop
+                parts.append({"lord": l2, "start": max(sub, birth).strftime("%Y-%m-%d"), "end": end.strftime("%Y-%m-%d"), "sub": third})
             sub = end
         out.append({"lord": lord, "start": max(start, birth).strftime("%Y-%m-%d"), "end": sub.strftime("%Y-%m-%d"), "sub": parts})
         start = sub
@@ -115,6 +158,12 @@ def chart():
         out["panchanga"] = panchanga(lon_of["Su"], lon_of["Mo"], datetime(y, m, d, t[0], t[1], t[2]), place, jd)
         seven = sorted(out["D1"][1:8], key=lambda r: -r["deg"])
         out["karakas"] = [[k, r["body"]] for k, r in zip(["Atma", "Amatya", "Bhratri", "Matri", "Putra", "Gnati", "Dara"], seven)]
+        out["yogini"] = yogini(lon_of["Mo"], datetime(y, m, d, t[0], t[1], t[2]))
+        out["arudha"] = arudhas(out["D1"])
+        out["ashtaka"] = ashtaka(out["D1"])
+        out["yogas"] = extra.yogas(out["D1"])
+        out["transits"] = extra.transits(out["D1"], place)
+        out["shadbala"] = extra.shadbala(jd, place)
         resp = jsonify(out)
         resp.headers["X-TZ"] = str(round(tz, 4))
         return resp

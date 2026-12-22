@@ -34,13 +34,19 @@ const top=y-l.length*5.5;s+=`<text x="${x}" y="${top}" style="fill:#ffb547">${so
 const SIGN="Aries,Taurus,Gemini,Cancer,Leo,Virgo,Libra,Scorpio,Sagittarius,Capricorn,Aquarius,Pisces".split(",");
 const table=rows=>"<table>"+rows.map(r=>"<tr><td>"+r.join("</td><td>")+"</td></tr>").join("")+"</table>";
 const dms=g=>Math.floor(g)+"° "+String(Math.floor(g%1*60)).padStart(2,"0")+"′";
-function dasha(d){const day=new Date().toLocaleDateString("en-CA"),now=x=>x.start<=day&&day<x.end;
-return d.dasha.map(x=>`<details${now(x)?" open":""}><summary class="${now(x)?"now":""}">${x.lord}: ${x.start} to ${x.end}</summary><table>`+x.sub.map(s=>`<tr class="${now(s)?"now":""}"><td>${x.lord}–${s.lord}</td><td>${s.start}</td><td>${s.end}</td></tr>`).join("")+"</table></details>").join("")}
-const TABS=["Chart","Planets","Dasha","Panchanga"];
+function dasha(d){const day=new Date().toLocaleDateString("en-CA"),now=(a,b)=>a<=day&&day<b;
+const node=(x,name,depth)=>x.sub?`<details style="margin-left:${depth*10}px"${now(x.start,x.end)?" open":""}><summary class="${now(x.start,x.end)?"now":""}">${name}: ${x.start} to ${x.end}</summary>${x.sub.map(s=>node(s,name+"–"+s.lord,depth+1)).join("")}</details>`:`<div style="margin-left:${depth*10}px;padding:6px 0" class="${now(x.start,x.end)?"now":""}">${name}: ${x.start} to ${x.end}</div>`;
+return d.dasha.map(x=>node(x,x.lord,0)).join("")+"<h3>Yogini dasha</h3>"+table(d.yogini.map(r=>now(r[1],r[2])?r.map(v=>`<b class="now">${v}</b>`):r))}
+function transit(d){const t=d.transits;return `<h3>Transits on ${t.date}</h3><p>Sade Sati: ${t.sadeSati?"running":"not running"}. House numbers are whole signs.</p>`+table(t.rows.map(r=>[r.body,SIGN[r.sign]+" "+dms(r.deg),"Lagna "+r.fromAs,"Moon "+r.fromMo]))}
+function shad(d){return "<h3>Shadbala</h3><p>Ratio of 1 or more meets the required strength.</p>"+d.shadbala.map(([w,...v])=>`<details><summary>${w}: ${v[7][1]} rupas, ratio ${v[8][1]}</summary>${table(v)}</details>`).join("")}
+function strength(d){const short=SIGN.map(s=>s.slice(0,3)),who=["Su","Mo","Ma","Me","Ju","Ve","Sa","As"];
+return "<h3>Sarvashtakavarga</h3>"+table(d.ashtaka.sav.map((v,i)=>[SIGN[i],v]))+"<h3>Bhinnashtakavarga</h3>"+who.map((w,j)=>`<details><summary>${w}</summary>${table(d.ashtaka.bav[j].map((v,i)=>[short[i],v]))}</details>`).join("")}
+const TABS=["Chart","Planets","Dasha","Strength","Panchanga"];
 function render(){const d=data;
-c.innerHTML=`<section><div class="seg"><button id="n" aria-pressed="${!south}">North Indian</button><button id="s" aria-pressed="${south}">South Indian</button></div><h3>Rasi (D1)</h3>${svg(d.D1)}<h3>Divisional chart</h3><select id="v" aria-label="Divisional chart">${Object.keys(d).filter(k=>/^D\d/.test(k)&&k!="D1").map(k=>`<option${k==div?" selected":""}>${k}</option>`).join("")}</select>${svg(d[div])}</section>
-<section><h3>Planets</h3>${table(d.D1.map(r=>[r.body,SIGN[r.sign]+" "+dms(r.deg),r.nak+" "+r.pada]))}<h3>Chara karakas (7)</h3>${table(d.karakas)}</section>
+c.innerHTML=`<section><div class="seg"><button id="n" aria-pressed="${!south}">North Indian</button><button id="s" aria-pressed="${south}">South Indian</button></div><h3>Rasi (D1)</h3>${svg(d.D1)}<h3>Divisional chart</h3><select id="v" aria-label="Divisional chart">${Object.keys(d).filter(k=>/^D\d/.test(k)&&k!="D1").map(k=>`<option${k==div?" selected":""}>${k}</option>`).join("")}</select>${svg(d[div])}<h3>Yogas in D1</h3>${table(d.yogas)}</section>
+<section><h3>Planets</h3>${table(d.D1.map(r=>[r.body,SIGN[r.sign]+" "+dms(r.deg),r.nak+" "+r.pada]))}<h3>Chara karakas (7)</h3>${table(d.karakas)}<h3>Arudha padas</h3>${table(d.arudha.map((s,i)=>[i?"A"+(i+1):"AL",SIGN[s]]))}${transit(d)}</section>
 <section><h3>Vimshottari dasha</h3>${dasha(d)}</section>
+<section>${shad(d)}${strength(d)}</section>
 <section><h3>Panchanga at birth</h3>${table(Object.entries(d.panchanga))}</section>`;
 n.onclick=()=>{south=false;render()};s.onclick=()=>{south=true;render()};v.onchange=()=>{div=v.value;render()};tab(cur)}
 let cur=0;
@@ -61,5 +67,5 @@ catch(x){list.textContent="Place search failed. Enter coordinates manually."}},4
 f.onsubmit=async e=>{e.preventDefault();
 if(!lat.value||!lon.value||(!zone.value&&!tz.value)){m.textContent="Pick a place from the list, or fill all manual fields.";return}m.textContent="Calculating… the server may take a minute to wake up.";
 try{const res=await fetch("/chart?"+new URLSearchParams(new FormData(f)));const d=await res.json();if(d.error)throw Error(d.error);
-if(!d.karakas||!d.panchanga)throw Error("The server is running an old app.py. Replace it and restart the server.");data=d;m.textContent="UTC offset used: "+res.headers.get("X-TZ")+" hours";birth.open=false;who.textContent="Edit birth details";nav.style.display="flex";render()}catch(x){m.textContent="Error: "+x.message}};
+if(!d.shadbala||!d.panchanga)throw Error("The server is running an old app.py. Replace it and restart the server.");data=d;m.textContent="UTC offset used: "+res.headers.get("X-TZ")+" hours";birth.open=false;who.textContent="Edit birth details";nav.style.display="flex";render()}catch(x){m.textContent="Error: "+x.message}};
 </script>
