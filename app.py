@@ -1,9 +1,24 @@
+import os
+import urllib.request
+import traceback
+import jhora
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, request, jsonify, send_from_directory, Response
 from jhora import utils
 from jhora.panchanga import drik
 from jhora.horoscope.chart import charts
+
+def fetch_planet_files():
+    # PyJHora ships without these; download any that are missing when the app starts
+    folder = os.path.join(os.path.dirname(jhora.__file__), "data", "ephe")
+    for name in ["sepl_18.se1", "semo_18.se1", "seas_18.se1"]:
+        path = os.path.join(folder, name)
+        if not os.path.exists(path):
+            urllib.request.urlretrieve("https://raw.githubusercontent.com/aloistr/swisseph/master/ephe/" + name, path + ".part")
+            os.replace(path + ".part", path)
+
+fetch_planet_files()
 
 app = Flask(__name__)
 NAMES = ["Su", "Mo", "Ma", "Me", "Ju", "Ve", "Sa", "Ra", "Ke"]
@@ -36,6 +51,8 @@ def chart():
             tz = when.utcoffset().total_seconds() / 3600
         else:
             tz = float(a["tz"])
+            if not -14 <= tz <= 14:
+                raise ValueError("Time zone is in hours. For India type 5.5")
         if not 1800 <= y <= 2399:
             raise ValueError("Year must be 1800-2399")
         place = drik.Place("birth", lat, lon, tz)
@@ -49,7 +66,6 @@ def chart():
         resp.headers["X-TZ"] = str(round(tz, 4))
         return resp
     except Exception as e:
-            import traceback
-            steps = traceback.extract_tb(e.__traceback__)[-5:]
-            where = " < ".join("%s:%d %s" % (f.filename.split("/")[-1], f.lineno, f.name) for f in reversed(steps))
-            return jsonify(error="%s | input: %s | at: %s" % (e, dict(request.args), where)), 400
+        where = " < ".join("%s:%d %s" % (f.filename.split("/")[-1], f.lineno, f.name)
+                           for f in reversed(traceback.extract_tb(e.__traceback__)[-5:]))
+        return jsonify(error="%s | input: %s | at: %s" % (e, dict(request.args), where)), 400
