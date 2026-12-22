@@ -30,6 +30,22 @@ def nakshatra(lon):
     n, rest = divmod(lon % 360, 360 / 27)
     return int(n), int(rest // (360 / 108)) + 1, rest / (360 / 27)
 
+TITHI="Pratipada,Dwitiya,Tritiya,Chaturthi,Panchami,Shashthi,Saptami,Ashtami,Navami,Dashami,Ekadashi,Dwadashi,Trayodashi,Chaturdashi".split(",")
+YOGA="Vishkambha,Priti,Ayushman,Saubhagya,Shobhana,Atiganda,Sukarma,Dhriti,Shula,Ganda,Vriddhi,Dhruva,Vyaghata,Harshana,Vajra,Siddhi,Vyatipata,Variyana,Parigha,Shiva,Siddha,Sadhya,Shubha,Shukla,Brahma,Indra,Vaidhriti".split(",")
+KARANA="Bava,Balava,Kaulava,Taitila,Garaja,Vanija,Vishti".split(",")
+
+def panchanga(sun, moon, birth, place, jd):
+    diff = (moon - sun) % 360
+    t, k = int(diff // 12), int(diff // 6)
+    tithi = "Purnima" if t == 14 else "Amavasya" if t == 29 else ("Shukla " if t < 15 else "Krishna ") + TITHI[t % 15]
+    karana = "Kimstughna" if k == 0 else ["Shakuni", "Chatushpada", "Naga"][k - 57] if k >= 57 else KARANA[(k - 1) % 7]
+    rise, sset = drik.sunrise(jd, place), drik.sunset(jd, place)
+    day = birth - timedelta(days=1) if birth.hour + birth.minute / 60 < rise[0] else birth
+    n, pada, _ = nakshatra(moon)
+    return {"Tithi": tithi, "Vara": day.strftime("%A"), "Nakshatra": "%s, pada %d" % (NAKS[n], pada),
+            "Yoga": YOGA[int(((sun + moon) % 360) // (360 / 27))], "Karana": karana,
+            "Sunrise": str(rise[1]), "Sunset": str(sset[1])}
+
 def vimshottari(moon, birth):
     n, _, done = nakshatra(moon)
     start = birth - timedelta(days=done * DASHA[n % 9][1] * YEAR)
@@ -82,7 +98,7 @@ def chart():
             raise ValueError("Year must be 1800-2399")
         place = drik.Place("birth", lat, lon, tz)
         jd = utils.julian_day_number(drik.Date(y, m, d), (t[0], t[1], t[2]))
-        ayan = a.get("ayanamsa", "TRUE_PUSHYA")
+        ayan = a.get("ayanamsa", "LAHIRI")
         if ayan not in ("TRUE_PUSHYA", "LAHIRI", "TRUE_CITRA", "RAMAN", "KP"):
             raise ValueError("Unknown ayanamsa")
         drik.set_ayanamsa_mode(ayan)
@@ -95,6 +111,10 @@ def chart():
             r["nak"], r["pada"] = NAKS[n], pada
         moon = next(r for r in out["D1"] if r["body"] == "Mo")
         out["dasha"] = vimshottari(moon["sign"] * 30 + moon["deg"], datetime(y, m, d, t[0], t[1], t[2]))
+        lon_of = {r["body"]: r["sign"] * 30 + r["deg"] for r in out["D1"]}
+        out["panchanga"] = panchanga(lon_of["Su"], lon_of["Mo"], datetime(y, m, d, t[0], t[1], t[2]), place, jd)
+        seven = sorted(out["D1"][1:8], key=lambda r: -r["deg"])
+        out["karakas"] = [[k, r["body"]] for k, r in zip(["Atma", "Amatya", "Bhratri", "Matri", "Putra", "Gnati", "Dara"], seven)]
         resp = jsonify(out)
         resp.headers["X-TZ"] = str(round(tz, 4))
         return resp

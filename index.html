@@ -1,10 +1,16 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hora</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#10162b">
-<style>body{margin:auto;max-width:700px;padding:12px;background:#10162b;color:#e9ecfa;font:16px system-ui}
-input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:3px 0 9px;border-radius:6px;border:1px solid #8b9be0;background:#19213d;color:inherit;color-scheme:dark}
-svg{width:100%;margin-top:8px}path{fill:none;stroke:#8b9be0}text{fill:#e9ecfa;font-size:10px;text-anchor:middle}
-table{width:100%;border-collapse:collapse}td{padding:4px;border-bottom:1px solid #2b3766}summary{padding:6px 0}.now{background:#3a4a8a}</style>
-<h2>Hora (test version)</h2>
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hora</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#17133a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Eczar:wght@600&family=Mukta:wght@400;600&display=swap">
+<style>*{box-sizing:border-box}body{margin:0 auto;max-width:560px;padding:16px 16px calc(90px + env(safe-area-inset-bottom));background:#17133a;color:#f3f0ff;font:16px/1.5 Mukta,system-ui}
+h1,h3{font-family:Eczar,serif;margin:4px 0 12px}h3{font-size:18px;margin-top:20px}
+input,select,button{font:inherit;width:100%;min-height:46px;padding:8px 12px;margin:2px 0 12px;border-radius:12px;border:1px solid #403a78;background:#221d52;color:inherit;color-scheme:dark}
+button{cursor:pointer}:focus-visible{outline:2px solid #ffb547}.go{background:#ffb547;border:0;color:#241600;font-weight:600}
+summary{min-height:44px;padding:10px 0;cursor:pointer}table{width:100%;border-collapse:collapse}td{padding:9px 4px;border-bottom:1px solid #332d68}.now{color:#ffb547;font-weight:600}
+svg{width:100%;display:block}path{fill:none;stroke:#d99b45}text{fill:#f3f0ff;font-size:10.5px;text-anchor:middle}
+.seg{display:flex;gap:8px}.seg button[aria-pressed=true]{background:#403a78;border-color:#ffb547}
+nav{position:fixed;bottom:0;left:0;right:0;display:none;gap:4px;padding:6px 8px env(safe-area-inset-bottom);background:#221d52}
+nav button{margin:0 0 6px;border:0;background:none;color:#b9b2e6}nav button[aria-selected=true]{background:#403a78;color:#fff}[hidden]{display:none!important}</style>
+<h1>Hora</h1><details id="birth" open><summary id="who">Birth details</summary>
 <form id="f">Date<input type="date" name="date" required>Time<input type="time" name="time" step="1" required>
 Birth place<input id="q" placeholder="Type a city, e.g. Meerut" autocomplete="off">
 <div id="list"></div><input type="hidden" name="zone" id="zone">
@@ -12,20 +18,34 @@ Birth place<input id="q" placeholder="Type a city, e.g. Meerut" autocomplete="of
 Latitude (north +)<input id="lat" name="lat" type="number" step="any">
 Longitude (east +)<input id="lon" name="lon" type="number" step="any">
 Time zone (hours)<input id="tz" name="tz" type="number" step="any"></details>
-Ayanamsa<select name="ayanamsa"><option value="TRUE_PUSHYA">True Pushya</option><option value="LAHIRI">Lahiri</option><option value="TRUE_CITRA">True Chitra</option><option value="RAMAN">Raman</option><option value="KP">KP</option></select>
-<button>Show charts</button></form><p id="m"></p><div id="c"></div>
-<p><small>Untested against JHora. Powered by PyJHora (AGPL-3.0). <span id="src"></span></small></p>
+Ayanamsa<select name="ayanamsa"><option value="LAHIRI" selected>Lahiri</option><option value="TRUE_PUSHYA">True Pushya</option><option value="TRUE_CITRA">True Chitra</option><option value="RAMAN">Raman</option><option value="KP">KP</option></select>
+<button class="go">Show chart</button></form></details><p id="m" role="status"></p><main id="c"></main><nav id="nav"></nav>
+<p><small>Not yet checked against JHora. Powered by PyJHora (AGPL-3.0). <span id="src"></span></small></p>
 <script>
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
 const H=[[150,70],[75,32],[34,75],[75,150],[34,225],[75,262],[150,222],[225,262],[266,225],[225,150],[266,75],[225,32]];
+let data,south=false,div="D9";
+const S=[[1,0],[2,0],[3,0],[3,1],[3,2],[3,3],[2,3],[1,3],[0,3],[0,2],[0,1],[0,0]];
 function svg(rows){const asc=rows[0].sign,h=H.map(()=>[]);
-rows.forEach(r=>h[(r.sign-asc+12)%12].push(r.body+" "+Math.floor(r.deg)+"°"));
-let s='<svg viewBox="0 0 300 300"><path d="M2 2H298V298H2ZM2 2L298 298M298 2L2 298M150 2L298 150L150 298L2 150Z"/>';
-h.forEach((l,i)=>{const[x,y]=H[i],top=y-l.length*5;s+=`<text x="${x}" y="${top}" opacity=".5">${(asc+i)%12+1}</text>`;l.forEach((t,j)=>s+=`<text x="${x}" y="${top+11*(j+1)}">${t}</text>`)});return s+"</svg>"}
-function extra(d){const day=new Date().toLocaleDateString("en-CA"),now=x=>x.start<=day&&day<x.end;
-return "<h3>Nakshatra</h3><table>"+d.D1.map(r=>`<tr><td>${r.body}</td><td>${r.nak}</td><td>Pada ${r.pada}</td></tr>`).join("")+
-"</table><h3>Vimshottari dasha</h3>"+d.dasha.map(x=>`<details${now(x)?" open":""}><summary>${x.lord}: ${x.start} to ${x.end}</summary><table>`+
-x.sub.map(s=>`<tr${now(s)?' class="now"':""}><td>${x.lord}–${s.lord}</td><td>${s.start}</td><td>${s.end}</td></tr>`).join("")+"</table></details>").join("")}
+rows.forEach(r=>h[south?r.sign:(r.sign-asc+12)%12].push(r.body+" "+Math.floor(r.deg)+"°"));
+let s='<svg viewBox="0 0 300 300">'+(south?'':'<path d="M2 2H298V298H2ZM2 2L298 298M298 2L2 298M150 2L298 150L150 298L2 150Z"/>');
+h.forEach((l,i)=>{let[x,y]=H[i];if(south){const[a,b]=S[i];x=a*74+39;y=b*74+39;s+=`<path d="M${a*74+2} ${b*74+2}h74v74h-74Z"/>`}
+const top=y-l.length*5.5;s+=`<text x="${x}" y="${top}" style="fill:#ffb547">${south?(i==asc?"Asc "+(i+1):i+1):(asc+i)%12+1}</text>`;l.forEach((t,j)=>s+=`<text x="${x}" y="${top+11*(j+1)}">${t}</text>`)});return s+"</svg>"}
+const SIGN="Aries,Taurus,Gemini,Cancer,Leo,Virgo,Libra,Scorpio,Sagittarius,Capricorn,Aquarius,Pisces".split(",");
+const table=rows=>"<table>"+rows.map(r=>"<tr><td>"+r.join("</td><td>")+"</td></tr>").join("")+"</table>";
+const dms=g=>Math.floor(g)+"° "+String(Math.floor(g%1*60)).padStart(2,"0")+"′";
+function dasha(d){const day=new Date().toLocaleDateString("en-CA"),now=x=>x.start<=day&&day<x.end;
+return d.dasha.map(x=>`<details${now(x)?" open":""}><summary class="${now(x)?"now":""}">${x.lord}: ${x.start} to ${x.end}</summary><table>`+x.sub.map(s=>`<tr class="${now(s)?"now":""}"><td>${x.lord}–${s.lord}</td><td>${s.start}</td><td>${s.end}</td></tr>`).join("")+"</table></details>").join("")}
+const TABS=["Chart","Planets","Dasha","Panchanga"];
+function render(){const d=data;
+c.innerHTML=`<section><div class="seg"><button id="n" aria-pressed="${!south}">North Indian</button><button id="s" aria-pressed="${south}">South Indian</button></div><h3>Rasi (D1)</h3>${svg(d.D1)}<h3>Divisional chart</h3><select id="v" aria-label="Divisional chart">${Object.keys(d).filter(k=>/^D\d/.test(k)&&k!="D1").map(k=>`<option${k==div?" selected":""}>${k}</option>`).join("")}</select>${svg(d[div])}</section>
+<section><h3>Planets</h3>${table(d.D1.map(r=>[r.body,SIGN[r.sign]+" "+dms(r.deg),r.nak+" "+r.pada]))}<h3>Chara karakas (7)</h3>${table(d.karakas)}</section>
+<section><h3>Vimshottari dasha</h3>${dasha(d)}</section>
+<section><h3>Panchanga at birth</h3>${table(Object.entries(d.panchanga))}</section>`;
+n.onclick=()=>{south=false;render()};s.onclick=()=>{south=true;render()};v.onchange=()=>{div=v.value;render()};tab(cur)}
+let cur=0;
+function tab(i){cur=i;[...c.children].forEach((e,j)=>e.hidden=j!=i);[...nav.children].forEach((b,j)=>b.setAttribute("aria-selected",j==i))}
+TABS.forEach((t,i)=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>{tab(i);scrollTo(0,0)};nav.append(b)});
 let timer;
 q.oninput=()=>{clearTimeout(timer);zone.value=lat.value=lon.value=tz.value="";list.innerHTML="";
 if(q.value.trim().length<3)return;
@@ -39,7 +59,7 @@ b.onclick=()=>{q.value=b.textContent;lat.value=p.latitude;lon.value=p.longitude;
 catch(x){list.textContent="Place search failed. Enter coordinates manually."}},400)};
 [lat,lon,tz].forEach(i=>i.oninput=()=>zone.value="");
 f.onsubmit=async e=>{e.preventDefault();
-if(!lat.value||!lon.value||(!zone.value&&!tz.value)){m.textContent="Pick a place from the list, or fill all manual fields.";return}m.textContent="Calculating… the server may take a minute to wake up.";c.innerHTML="";
+if(!lat.value||!lon.value||(!zone.value&&!tz.value)){m.textContent="Pick a place from the list, or fill all manual fields.";return}m.textContent="Calculating… the server may take a minute to wake up.";
 try{const res=await fetch("/chart?"+new URLSearchParams(new FormData(f)));const d=await res.json();if(d.error)throw Error(d.error);
-m.textContent="Time zone used: UTC offset "+res.headers.get("X-TZ")+" hours";c.innerHTML="<h3>D1</h3>"+svg(d.D1)+'<h3>Divisional chart</h3><select id="v">'+Object.keys(d).filter(k=>k!="D1"&&k!="dasha").map(k=>`<option${k=="D9"?" selected":""}>${k}</option>`).join("")+'</select><div id="vc"></div>'+extra(d);const show=()=>vc.innerHTML=svg(d[v.value]);v.onchange=show;show()}catch(x){m.textContent="Error: "+x.message}};
+if(!d.karakas||!d.panchanga)throw Error("The server is running an old app.py. Replace it and restart the server.");data=d;m.textContent="UTC offset used: "+res.headers.get("X-TZ")+" hours";birth.open=false;who.textContent="Edit birth details";nav.style.display="flex";render()}catch(x){m.textContent="Error: "+x.message}};
 </script>
